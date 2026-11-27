@@ -1,0 +1,12 @@
+{
+  "name": "watchme-ai-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-dependency Node.js LLM & TMDB proxy for WatchMe Android app",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

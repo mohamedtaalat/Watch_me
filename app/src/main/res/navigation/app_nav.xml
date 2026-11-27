@@ -50,6 +50,29 @@
             app:destination="@id/movieDetailsFragment" />
     </fragment>
     <fragment
+        android:id="@+id/assistantFragment"
+        android:name="com.example.watchme.assistant.AssistantFragment"
+        android:label="fragment_assistant"
+        tools:layout="@layout/fragment_assistant" >
+        <action
+            android:id="@+id/action_assistantFragment_to_movieDetailsFragment"
+            app:destination="@id/movieDetailsFragment" />
+    </fragment>
+    <fragment
+        android:id="@+id/watchlistFragment"
+        android:name="com.example.watchme.watchlist.WatchlistFragment"
+        android:label="fragment_watchlist"
+        tools:layout="@layout/fragment_watchlist" >
+        <action
+            android:id="@+id/action_watchlistFragment_to_movieDetailsFragment"
+            app:destination="@id/movieDetailsFragment" />
+    </fragment>
+    <fragment
+        android:id="@+id/profileFragment"
+        android:name="com.example.watchme.profile.ProfileFragment"
+        android:label="fragment_profile"
+        tools:layout="@layout/fragment_profile" />
+    <fragment
         android:id="@+id/movieDetailsFragment"
         android:name="com.example.watchme.home.MovieDetailsFragment"
         android:label="fragment_movie_details"

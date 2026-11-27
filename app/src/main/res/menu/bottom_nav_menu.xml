@@ -8,6 +8,18 @@
             android:icon="@drawable/ic_home"
             android:title="@string/nav_home" />
         <item
+            android:id="@+id/nav_assistant"
+            android:icon="@drawable/ic_assistant"
+            android:title="@string/nav_assistant" />
+        <item
+            android:id="@+id/nav_watchlist"
+            android:icon="@drawable/ic_watchlist"
+            android:title="@string/nav_watchlist" />
+        <item
+            android:id="@+id/nav_profile"
+            android:icon="@drawable/ic_person"
+            android:title="@string/nav_profile" />
+        <item
             android:id="@+id/nav_logout"
             android:icon="@drawable/ic_logout"
             android:title="@string/nav_logout" />
