@@ -55,6 +55,9 @@ class HomePage : Fragment() {
         binding.historyRv.adapter = historyAdapter
 
         binding.searchBtn.setOnClickListener { searchClicked() }
+        binding.discoverBtn.setOnClickListener {
+            findNavController().navigate(R.id.action_homePage_to_discoverFragment)
+        }
         binding.searchEdt.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 searchClicked()
