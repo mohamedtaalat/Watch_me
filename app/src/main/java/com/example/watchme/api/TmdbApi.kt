@@ -74,4 +74,29 @@ interface TmdbApi {
     suspend fun getMovieGenres(
         @Query("api_key") apiKey: String
     ): TmdbGenreListResponse
+
+    @GET("trending/movie/{time_window}")
+    suspend fun getTrendingMovies(
+        @Path("time_window") timeWindow: String,
+        @Query("api_key") apiKey: String,
+        @Query("page") page: Int = 1
+    ): TmdbSearchResponse
+
+    @GET("movie/popular")
+    suspend fun getPopularMovies(
+        @Query("api_key") apiKey: String,
+        @Query("page") page: Int = 1
+    ): TmdbSearchResponse
+
+    @GET("movie/top_rated")
+    suspend fun getTopRatedMovies(
+        @Query("api_key") apiKey: String,
+        @Query("page") page: Int = 1
+    ): TmdbSearchResponse
+
+    @GET("movie/upcoming")
+    suspend fun getUpcomingMovies(
+        @Query("api_key") apiKey: String,
+        @Query("page") page: Int = 1
+    ): TmdbSearchResponse
 }
