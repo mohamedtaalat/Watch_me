@@ -296,6 +296,81 @@ class MovieCatalogRepository(
             }
         }
 
+    suspend fun getTrendingMovies(timeWindow: String = "day", page: Int = 1): CatalogResult<List<MovieInfo>> =
+        fetchTmdbMovieList("trending/$timeWindow") {
+            if (tmdbKey().isNotBlank()) {
+                tmdbApi.getTrendingMovies(timeWindow = timeWindow, apiKey = tmdbKey(), page = page)
+            } else {
+                proxyGet("/tmdb/trending/movie/$timeWindow", mapOf("page" to page.toString()), TmdbSearchResponse::class.java)
+            }
+        }
+
+    suspend fun getPopularMovies(page: Int = 1): CatalogResult<List<MovieInfo>> =
+        fetchTmdbMovieList("popular") {
+            if (tmdbKey().isNotBlank()) {
+                tmdbApi.getPopularMovies(apiKey = tmdbKey(), page = page)
+            } else {
+                proxyGet("/tmdb/movie/popular", mapOf("page" to page.toString()), TmdbSearchResponse::class.java)
+            }
+        }
+
+    suspend fun getTopRatedMovies(page: Int = 1): CatalogResult<List<MovieInfo>> =
+        fetchTmdbMovieList("top_rated") {
+            if (tmdbKey().isNotBlank()) {
+                tmdbApi.getTopRatedMovies(apiKey = tmdbKey(), page = page)
+            } else {
+                proxyGet("/tmdb/movie/top_rated", mapOf("page" to page.toString()), TmdbSearchResponse::class.java)
+            }
+        }
+
+    suspend fun getUpcomingMovies(page: Int = 1): CatalogResult<List<MovieInfo>> =
+        fetchTmdbMovieList("upcoming") {
+            if (tmdbKey().isNotBlank()) {
+                tmdbApi.getUpcomingMovies(apiKey = tmdbKey(), page = page)
+            } else {
+                proxyGet("/tmdb/movie/upcoming", mapOf("page" to page.toString()), TmdbSearchResponse::class.java)
+            }
+        }
+
+    suspend fun getAvailableGenres(): CatalogResult<List<String>> = withContext(ioDispatcher) {
+        if (!hasTmdbAccess()) {
+            return@withContext CatalogResult.Error(
+                "TMDB API key is required to load genres.",
+                "TMDB_NOT_CONFIGURED"
+            )
+        }
+        try {
+            ensureGenresLoaded()
+            CatalogResult.Success(genreIdToName.values.distinct().sorted())
+        } catch (e: Exception) {
+            CatalogResult.Error(e.message ?: "Failed to load genres", "GENRE_ERROR")
+        }
+    }
+
+    private suspend fun fetchTmdbMovieList(
+        label: String,
+        fetcher: suspend () -> TmdbSearchResponse
+    ): CatalogResult<List<MovieInfo>> = withContext(ioDispatcher) {
+        if (!hasTmdbAccess()) {
+            return@withContext CatalogResult.Error(
+                "TMDB API configuration is required. Please add TMDB_API_KEY in local.properties or AI Settings.",
+                "TMDB_NOT_CONFIGURED"
+            )
+        }
+        return@withContext try {
+            ensureGenresLoaded()
+            val response = fetcher()
+            val movies = response.results.map { MovieMappers.fromTmdbSummary(it, genreIdToName) }
+            CatalogResult.Success(movies)
+        } catch (e: IOException) {
+            CatalogResult.Error("Network error while fetching $label movies: ${e.message}", "NETWORK_ERROR")
+        } catch (e: HttpException) {
+            CatalogResult.Error("TMDB $label API returned HTTP ${e.code()}", "HTTP_ERROR")
+        } catch (e: Exception) {
+            CatalogResult.Error(e.message ?: "Failed to fetch $label movies", "TMDB_ERROR")
+        }
+    }
+
     suspend fun getWatchProviders(movieId: String, region: String = "US"): CatalogResult<WatchProvidersInfo> =
         withContext(ioDispatcher) {
             val cleanId = movieId.trim()

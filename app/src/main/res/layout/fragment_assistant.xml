@@ -48,14 +48,6 @@
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/settings_btn"
-            style="@style/Widget.Material3.Button.IconButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:contentDescription="@string/assistant_settings"
-            app:icon="@drawable/ic_tune" />
-
-        <com.google.android.material.button.MaterialButton
             android:id="@+id/clear_btn"
             style="@style/Widget.Material3.Button.IconButton"
             android:layout_width="wrap_content"
@@ -63,46 +55,6 @@
             android:contentDescription="@string/assistant_clear"
             app:icon="@drawable/ic_delete" />
     </LinearLayout>
-
-    <!-- Setup notice banner when LLM isn't configured -->
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/setup_banner"
-        style="@style/Widget.Material3.CardView.Filled"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
-        android:visibility="gone"
-        app:cardBackgroundColor="?attr/colorSecondaryContainer"
-        app:cardCornerRadius="14dp"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/header_container">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="12dp">
-
-            <TextView
-                android:id="@+id/setup_banner_tv"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/assistant_setup_banner"
-                android:textColor="?attr/colorOnSecondaryContainer"
-                android:textSize="13sp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/configure_btn"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/assistant_configure" />
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
 
     <!-- Scrollable Chat Messages -->
     <androidx.recyclerview.widget.RecyclerView
@@ -117,7 +69,7 @@
         app:layout_constraintBottom_toTopOf="@id/progress_card"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/setup_banner" />
+        app:layout_constraintTop_toBottomOf="@id/header_container" />
 
     <!-- Live Agent Execution Progress Indicator -->
     <com.google.android.material.card.MaterialCardView

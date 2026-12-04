@@ -16,13 +16,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.watchme.R
-import com.example.watchme.data.LlmProviderType
-import com.example.watchme.data.UserPreferences
-import com.example.watchme.databinding.DialogAiSettingsBinding
 import com.example.watchme.databinding.FragmentAssistantBinding
 import com.example.watchme.model.MovieInfo
 import com.google.android.material.chip.Chip
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 
 class AssistantFragment : Fragment() {
@@ -37,7 +33,7 @@ class AssistantFragment : Fragment() {
             onViewDetails = { movie -> openMovieDetails(movie) },
             onToggleWatchlist = { movie -> viewModel.toggleWatchlist(movie) },
             onRetry = { msg -> viewModel.retryMessage(msg) },
-            onOpenSettings = { showSettingsDialog() }
+            onOpenSettings = { /* no-op: settings UI removed */ }
         )
     }
 
@@ -70,8 +66,6 @@ class AssistantFragment : Fragment() {
             }
         }
 
-        binding.settingsBtn.setOnClickListener { showSettingsDialog() }
-        binding.configureBtn.setOnClickListener { showSettingsDialog() }
         binding.clearBtn.setOnClickListener { viewModel.clearChat() }
 
         observeState()
@@ -132,14 +126,8 @@ class AssistantFragment : Fragment() {
                     binding.progressStatusTv.text = state.progressText
                     binding.sendBtn.isEnabled = !state.isLoading
 
-                    val llmReady = state.aiConfig.isLlmConfigured
-                    val tmdbReady = state.aiConfig.isTmdbDirectConfigured || state.aiConfig.isBackendProxyAvailable
-                    binding.setupBanner.isVisible = !llmReady
-                    binding.assistantStatusTv.text = when {
-                        !llmReady -> "Setup required • Tap Settings"
-                        !tmdbReady -> "${state.aiConfig.providerType.displayName} • OMDb only (add TMDB key for discover)"
-                        else -> "${state.aiConfig.providerType.displayName} • ${state.aiConfig.modelName}"
-                    }
+                    // Status subtitle: show nothing — no technical API config details to end users
+                    binding.assistantStatusTv.text = ""
 
                     state.toastMessage?.let { msg ->
                         Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
@@ -157,91 +145,6 @@ class AssistantFragment : Fragment() {
             putString("title", movie.title)
         }
         findNavController().navigate(R.id.action_assistantFragment_to_movieDetailsFragment, args)
-    }
-
-    private fun showSettingsDialog() {
-        val dialogBinding = DialogAiSettingsBinding.inflate(layoutInflater)
-        val state = viewModel.uiState.value
-        val prefs = state.userPreferences
-        val cfg = state.aiConfig
-
-        dialogBinding.prefGenresEdt.setText(prefs.preferredGenres.joinToString(", "))
-        dialogBinding.prefMinRatingEdt.setText(prefs.minHighRatingThreshold.toString())
-        dialogBinding.prefRegionEdt.setText(prefs.region)
-        dialogBinding.prefRecCountEdt.setText(prefs.defaultRecommendationCount.toString())
-        dialogBinding.prefLanguageEdt.setText(prefs.preferredLanguage)
-
-        when (cfg.providerType) {
-            LlmProviderType.BACKEND_PROXY -> dialogBinding.radioBackendProxy.isChecked = true
-            LlmProviderType.GEMINI_DIRECT -> dialogBinding.radioGeminiDirect.isChecked = true
-            LlmProviderType.OPENAI_COMPATIBLE -> dialogBinding.radioOpenaiDirect.isChecked = true
-        }
-
-        dialogBinding.cfgProxyUrlEdt.setText(cfg.proxyBaseUrl)
-        dialogBinding.cfgModelEdt.setText(cfg.modelName)
-        dialogBinding.cfgOpenaiUrlEdt.setText(cfg.openAiBaseUrl)
-        dialogBinding.cfgApiKeyEdt.setText(cfg.directApiKey)
-        dialogBinding.cfgTmdbKeyEdt.setText(cfg.tmdbApiKey)
-
-        fun updateFieldVisibility() {
-            val selected = when (dialogBinding.providerRadioGroup.checkedRadioButtonId) {
-                R.id.radio_gemini_direct -> LlmProviderType.GEMINI_DIRECT
-                R.id.radio_openai_direct -> LlmProviderType.OPENAI_COMPATIBLE
-                else -> LlmProviderType.BACKEND_PROXY
-            }
-            dialogBinding.cfgOpenaiUrlLayout.isVisible = selected == LlmProviderType.OPENAI_COMPATIBLE
-            dialogBinding.cfgApiKeyLayout.isVisible = selected != LlmProviderType.BACKEND_PROXY
-        }
-        updateFieldVisibility()
-        dialogBinding.providerRadioGroup.setOnCheckedChangeListener { _, checkedId ->
-            val selected = when (checkedId) {
-                R.id.radio_gemini_direct -> LlmProviderType.GEMINI_DIRECT
-                R.id.radio_openai_direct -> LlmProviderType.OPENAI_COMPATIBLE
-                else -> LlmProviderType.BACKEND_PROXY
-            }
-            if (dialogBinding.cfgModelEdt.text.isNullOrBlank()) {
-                dialogBinding.cfgModelEdt.setText(selected.defaultModel)
-            }
-            updateFieldVisibility()
-        }
-
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(getString(R.string.assistant_settings))
-            .setView(dialogBinding.root)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save") { _, _ ->
-                val genres = dialogBinding.prefGenresEdt.text?.toString().orEmpty()
-                    .split(",").mapNotNull { it.trim().takeIf(String::isNotEmpty) }
-                val minRating = dialogBinding.prefMinRatingEdt.text?.toString()?.toDoubleOrNull() ?: 7.5
-                val region = dialogBinding.prefRegionEdt.text?.toString().orEmpty().ifBlank { "US" }
-                val recCount = dialogBinding.prefRecCountEdt.text?.toString()?.toIntOrNull() ?: 3
-                val language = dialogBinding.prefLanguageEdt.text?.toString().orEmpty().ifBlank { "en" }
-
-                val provider = when (dialogBinding.providerRadioGroup.checkedRadioButtonId) {
-                    R.id.radio_gemini_direct -> LlmProviderType.GEMINI_DIRECT
-                    R.id.radio_openai_direct -> LlmProviderType.OPENAI_COMPATIBLE
-                    else -> LlmProviderType.BACKEND_PROXY
-                }
-
-                viewModel.saveSettings(
-                    preferences = UserPreferences(
-                        preferredGenres = genres,
-                        minHighRatingThreshold = minRating,
-                        maxRuntimeMinutes = prefs.maxRuntimeMinutes,
-                        preferredLanguage = language,
-                        region = region,
-                        defaultRecommendationCount = recCount
-                    ),
-                    providerType = provider,
-                    proxyBaseUrl = dialogBinding.cfgProxyUrlEdt.text?.toString().orEmpty(),
-                    modelName = dialogBinding.cfgModelEdt.text?.toString().orEmpty()
-                        .ifBlank { provider.defaultModel },
-                    openAiBaseUrl = dialogBinding.cfgOpenaiUrlEdt.text?.toString().orEmpty(),
-                    directApiKey = dialogBinding.cfgApiKeyEdt.text?.toString().orEmpty(),
-                    tmdbApiKey = dialogBinding.cfgTmdbKeyEdt.text?.toString().orEmpty()
-                )
-            }
-            .show()
     }
 
     private fun hideKeyboard() {

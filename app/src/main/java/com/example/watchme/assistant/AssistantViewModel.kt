@@ -4,23 +4,16 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.watchme.R
-import com.example.watchme.agent.MovieAssistantAgent
-import com.example.watchme.agent.llm.LlmServiceFactory
 import com.example.watchme.agent.model.ChatMessage
 import com.example.watchme.agent.model.ChatRole
-import com.example.watchme.agent.tools.MovieToolsFactory
-import com.example.watchme.agent.tools.ToolRegistry
-import com.example.watchme.data.AiConfigRepository
-import com.example.watchme.data.AiRuntimeConfig
 import com.example.watchme.data.AddWatchlistResult
-import com.example.watchme.data.LlmProviderType
-import com.example.watchme.data.MovieCatalogRepository
-import com.example.watchme.data.MovieHistoryRepository
-import com.example.watchme.data.UserPreferences
-import com.example.watchme.data.UserPreferencesRepository
 import com.example.watchme.data.WatchlistRepository
 import com.example.watchme.data.local.AppDatabase
 import com.example.watchme.model.MovieInfo
+import com.google.gson.Gson
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,41 +21,41 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 data class AssistantUiState(
     val messages: List<ChatMessage> = emptyList(),
     val isLoading: Boolean = false,
     val progressText: String = "",
-    val aiConfig: AiRuntimeConfig,
-    val userPreferences: UserPreferences,
     val toastMessage: String? = null
 )
 
 class AssistantViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val database = AppDatabase.getDatabase(application)
-    private val aiConfigRepository = AiConfigRepository(application)
-    private val preferencesRepository = UserPreferencesRepository(application)
-    private val watchlistRepository = WatchlistRepository(database.watchlistDao())
-    private val movieHistoryRepository = MovieHistoryRepository(database.movieHistoryDao())
-    private val catalogRepository = MovieCatalogRepository(
-        movieHistoryRepository = movieHistoryRepository,
-        aiConfigRepository = aiConfigRepository
-    )
+    companion object {
+        private const val GEMINI_API_KEY = "" // TODO: Load from BuildConfig or local.properties
+        private const val GEMINI_MODEL = "gemini-3.5-flash-lite"
+        private const val SYSTEM_PROMPT =
+            "You are WatchMe's friendly movie assistant. Help the user discover movies, answer questions about films, and give clear, concise recommendations."
+    }
 
-    private val toolRegistry = ToolRegistry(
-        MovieToolsFactory.createAll(
-            catalogRepository = catalogRepository,
-            watchlistRepository = watchlistRepository,
-            preferencesRepository = preferencesRepository
-        )
-    )
-    private val llmFactory = LlmServiceFactory(aiConfigRepository)
-    private val agent = MovieAssistantAgent(
-        llmServiceProvider = { llmFactory.create() },
-        toolRegistry = toolRegistry,
-        watchlistRepository = watchlistRepository
-    )
+    private val database = AppDatabase.getDatabase(application)
+    private val watchlistRepository = WatchlistRepository(database.watchlistDao())
+
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .build()
+    private val gson = Gson()
+
+    private val conversationHistory = mutableListOf<Pair<String, String>>() // role ("user" | "model") to text
 
     private val welcomeMessage = ChatMessage(
         role = ChatRole.ASSISTANT,
@@ -71,54 +64,12 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _uiState = MutableStateFlow(
         AssistantUiState(
-            messages = listOf(welcomeMessage),
-            aiConfig = aiConfigRepository.currentConfig(),
-            userPreferences = preferencesRepository.getPreferences()
+            messages = listOf(welcomeMessage)
         )
     )
     val uiState: StateFlow<AssistantUiState> = _uiState.asStateFlow()
 
     private var activeJob: Job? = null
-
-    init {
-        viewModelScope.launch {
-            watchlistRepository.observeWatchlist().collect { savedMovies ->
-                val savedIds = buildSet {
-                    savedMovies.forEach { m ->
-                        add(m.id)
-                        m.imdbId?.let { add(it) }
-                        m.tmdbId?.let { add("tmdb:$it") }
-                    }
-                }
-                _uiState.update { state ->
-                    val updatedMsgs = state.messages.map { msg ->
-                        if (msg.recommendations.isEmpty()) msg
-                        else msg.copy(
-                            recommendations = msg.recommendations.map { rec ->
-                                val inList = rec.movie.id in savedIds ||
-                                    (rec.movie.imdbId != null && rec.movie.imdbId in savedIds) ||
-                                    (rec.movie.tmdbId != null && "tmdb:${rec.movie.tmdbId}" in savedIds)
-                                rec.copy(isInWatchlist = inList)
-                            }
-                        )
-                    }
-                    state.copy(messages = updatedMsgs)
-                }
-            }
-        }
-
-        viewModelScope.launch {
-            aiConfigRepository.config.collect { cfg ->
-                _uiState.update { it.copy(aiConfig = cfg) }
-            }
-        }
-
-        viewModelScope.launch {
-            preferencesRepository.preferences.collect { prefs ->
-                _uiState.update { it.copy(userPreferences = prefs) }
-            }
-        }
-    }
 
     fun sendMessage(rawPrompt: String) {
         val prompt = rawPrompt.trim()
@@ -129,23 +80,21 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             it.copy(
                 messages = it.messages + userMsg,
                 isLoading = true,
-                progressText = "Understanding your request..."
+                progressText = "Thinking..."
             )
         }
 
         activeJob?.cancel()
         activeJob = viewModelScope.launch {
-            val result = agent.handleUserRequest(prompt) { event ->
-                _uiState.update { it.copy(progressText = event.statusText) }
-            }
+            val result = runCatching { callGemini(prompt) }
 
-            result.onSuccess { outcome ->
+            result.onSuccess { replyText ->
+                conversationHistory.add("user" to prompt)
+                conversationHistory.add("model" to replyText)
+
                 val assistantMsg = ChatMessage(
                     role = ChatRole.ASSISTANT,
-                    text = outcome.message,
-                    recommendations = outcome.recommendations,
-                    watchProviders = outcome.watchProviders,
-                    toolTrace = outcome.toolTrace
+                    text = replyText
                 )
                 _uiState.update {
                     it.copy(
@@ -157,7 +106,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             }.onFailure { err ->
                 val errMsg = ChatMessage(
                     role = ChatRole.ERROR,
-                    text = err.message ?: "Something went wrong while running the assistant.",
+                    text = err.message ?: "Something went wrong while contacting Gemini.",
                     failedUserPrompt = prompt
                 )
                 _uiState.update {
@@ -169,6 +118,73 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
         }
+    }
+
+    private suspend fun callGemini(prompt: String): String = withContext(Dispatchers.IO) {
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent?key=$GEMINI_API_KEY"
+
+        val contents = JsonArray().apply {
+            for ((role, text) in conversationHistory) {
+                add(JsonObject().apply {
+                    addProperty("role", role)
+                    add("parts", JsonArray().apply {
+                        add(JsonObject().apply { addProperty("text", text) })
+                    })
+                })
+            }
+            add(JsonObject().apply {
+                addProperty("role", "user")
+                add("parts", JsonArray().apply {
+                    add(JsonObject().apply { addProperty("text", prompt) })
+                })
+            })
+        }
+
+        val payload = JsonObject().apply {
+            add("systemInstruction", JsonObject().apply {
+                add("parts", JsonArray().apply {
+                    add(JsonObject().apply { addProperty("text", SYSTEM_PROMPT) })
+                })
+            })
+            add("contents", contents)
+        }
+
+        val request = Request.Builder()
+            .url(url)
+            .post(gson.toJson(payload).toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        val responseBody = try {
+            httpClient.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val apiErr = runCatching {
+                        JsonParser.parseString(raw).asJsonObject
+                            .getAsJsonObject("error")
+                            ?.get("message")
+                            ?.asString
+                    }.getOrNull()
+                    throw IllegalStateException(apiErr ?: "Gemini API error (HTTP ${response.code})")
+                }
+                raw
+            }
+        } catch (e: IOException) {
+            throw IllegalStateException("Network error contacting Gemini: ${e.message}", e)
+        }
+
+        val root = JsonParser.parseString(responseBody).asJsonObject
+        val candidates = root.getAsJsonArray("candidates")
+        val firstCandidate = candidates?.firstOrNull()?.asJsonObject
+        val parts = firstCandidate?.getAsJsonObject("content")?.getAsJsonArray("parts")
+        val text = parts
+            ?.mapNotNull { it.asJsonObject.get("text")?.asString }
+            ?.joinToString("")
+            ?.trim()
+
+        if (text.isNullOrBlank()) {
+            throw IllegalStateException("Gemini returned an empty response.")
+        }
+        text
     }
 
     fun retryMessage(errorMsg: ChatMessage) {
@@ -198,7 +214,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun clearChat() {
         activeJob?.cancel()
-        agent.clearConversation()
+        conversationHistory.clear()
         _uiState.update {
             it.copy(
                 messages = listOf(welcomeMessage),
@@ -206,27 +222,6 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                 progressText = ""
             )
         }
-    }
-
-    fun saveSettings(
-        preferences: UserPreferences,
-        providerType: LlmProviderType,
-        proxyBaseUrl: String,
-        modelName: String,
-        openAiBaseUrl: String,
-        directApiKey: String,
-        tmdbApiKey: String
-    ) {
-        preferencesRepository.updatePreferences(preferences)
-        aiConfigRepository.updateConfig(
-            providerType = providerType,
-            proxyBaseUrl = proxyBaseUrl,
-            modelName = modelName,
-            openAiBaseUrl = openAiBaseUrl,
-            directApiKey = directApiKey,
-            tmdbApiKey = tmdbApiKey
-        )
-        _uiState.update { it.copy(toastMessage = "Preferences and AI settings saved") }
     }
 
     fun consumeToast() {
