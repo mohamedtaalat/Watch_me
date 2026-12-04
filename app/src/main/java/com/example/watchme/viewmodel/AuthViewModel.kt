@@ -1,5 +1,7 @@
 package com.example.watchme.viewmodel
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.watchme.data.AuthRepository
@@ -32,12 +34,14 @@ class AuthViewModel : ViewModel() {
 
     fun signup(
         email: String,
-        password: String
+        password: String,
+        context: Context? = null,
+        photoUri: Uri? = null
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             _authState.value = AuthResult.Loading
             _authState.value =
-                repository.signup(email, password)
+                repository.signup(email, password, context?.applicationContext, photoUri)
         }
     }
 
