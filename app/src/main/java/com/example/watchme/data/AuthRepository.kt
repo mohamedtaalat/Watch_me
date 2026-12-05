@@ -1,11 +1,15 @@
 package com.example.watchme.data
 
+import android.content.Context
+import android.net.Uri
 import com.example.watchme.model.AuthResult
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.tasks.await
 
-class AuthRepository {
+class AuthRepository(
+    private val profileRepository: ProfileRepository = ProfileRepository()
+) {
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 
     suspend fun login(
@@ -27,13 +31,22 @@ class AuthRepository {
 
     suspend fun signup(
         email: String,
-        password: String
+        password: String,
+        context: Context? = null,
+        photoUri: Uri? = null
     ): AuthResult {
         return try {
             auth.createUserWithEmailAndPassword(
                 email,
                 password
             ).await()
+            // Save user profile & optional photo to Firebase (non-blocking if Firestore rules restrict,
+            // though standard authenticated user rules allow users/{uid})
+            profileRepository.saveInitialProfile(
+                context = context,
+                email = email,
+                photoUri = photoUri
+            )
             AuthResult.Success
         } catch (e: Exception) {
             AuthResult.Error(
