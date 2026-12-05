@@ -6,6 +6,9 @@
     <string name="email_hint">Enter your email</string>
     <string name="password_hint">Enter your password</string>
     <string name="nav_home">Home</string>
+    <string name="nav_assistant">AI Assistant</string>
+    <string name="nav_watchlist">Watchlist</string>
+    <string name="nav_profile">Profile</string>
     <string name="nav_logout">Log out</string>
     <string name="msg_login_required">You should log in first</string>
     <string name="msg_logged_out">Logged out successfully</string>
@@ -21,4 +24,55 @@
     <string name="home_history_empty">Your search history will appear here</string>
     <string name="home_history_delete">Remove from history</string>
     <string name="home_poster_desc">Movie poster</string>
+
+    <string name="details_back">Back</string>
+    <string name="details_retry">Retry</string>
+    <string name="details_plot_title">Plot</string>
+    <string name="details_info_title">Details</string>
+    <string name="details_unknown_title">Unknown title</string>
+    <string name="details_imdb_rating">IMDb %1$s / 10</string>
+    <string name="details_imdb_rating_votes">IMDb %1$s / 10 (%2$s votes)</string>
+    <string name="details_director">Director</string>
+    <string name="details_writer">Writer</string>
+    <string name="details_actors">Actors</string>
+    <string name="details_released">Released</string>
+    <string name="details_language">Language</string>
+    <string name="details_country">Country</string>
+    <string name="details_awards">Awards</string>
+    <string name="details_seasons">Seasons</string>
+    <string name="details_metascore">Metascore</string>
+    <string name="details_add_watchlist">Add to Watchlist</string>
+    <string name="details_in_watchlist">In Watchlist</string>
+    <string name="details_added_watchlist">Added to your watchlist</string>
+    <string name="details_removed_watchlist">Removed from your watchlist</string>
+
+    <string name="assistant_title">AI Movie Assistant</string>
+    <string name="assistant_subtitle">Natural-language discovery &amp; watchlist agent</string>
+    <string name="assistant_input_hint">Ask for movies, watchlists, or streaming...</string>
+    <string name="assistant_send">Send</string>
+    <string name="assistant_settings">Settings &amp; Preferences</string>
+    <string name="assistant_clear">Clear chat</string>
+    <string name="assistant_setup_banner">Connect an AI backend proxy or configure a provider in Settings to start.</string>
+    <string name="assistant_configure">Configure</string>
+    <string name="assistant_retry">Retry</string>
+    <string name="assistant_view_details">View Details</string>
+    <string name="assistant_why_recommended">Why recommended</string>
+    <string name="assistant_welcome">Hi! I\'m your AI Movie Assistant. Ask me for recommendations with runtime or rating constraints, similar movies, streaming providers, or ask me to manage your watchlist.</string>
+
+    <string name="watchlist_title">My Watchlist</string>
+    <string name="watchlist_empty">Your watchlist is empty.\nSave movies from Movie Details or ask the AI Movie Assistant to save recommendations for you.</string>
+    <string name="watchlist_remove">Remove</string>
+    <string name="watchlist_count">%1$d saved</string>
+
+    <string name="signup_add_photo">Add photo (optional)</string>
+    <string name="profile_title">Profile</string>
+    <string name="profile_photo_desc">User profile photo</string>
+    <string name="profile_change_photo">Change photo</string>
+    <string name="profile_remove_photo">Remove photo</string>
+    <string name="profile_display_name_hint">Display name</string>
+    <string name="profile_email_label">Email</string>
+    <string name="profile_watchlist_label">Saved Watchlist</string>
+    <string name="profile_save_btn">Save changes</string>
+    <string name="profile_saving">Saving...</string>
+    <string name="profile_saved_msg">Profile updated</string>
 </resources>
