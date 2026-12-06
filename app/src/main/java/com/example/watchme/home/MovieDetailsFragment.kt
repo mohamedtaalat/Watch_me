@@ -14,14 +14,24 @@ import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import com.example.watchme.BuildConfig
 import com.example.watchme.R
 import com.example.watchme.api.RetrofitClient
+import com.example.watchme.data.AiConfigRepository
+import com.example.watchme.data.AddWatchlistResult
+import com.example.watchme.data.CatalogResult
+import com.example.watchme.data.MovieCatalogRepository
+import com.example.watchme.data.MovieHistoryRepository
+import com.example.watchme.data.WatchlistRepository
+import com.example.watchme.data.local.AppDatabase
+import com.example.watchme.model.MovieInfo
+import com.example.watchme.model.MovieMappers
 import com.example.watchme.model.OmdbMovieResponse
 import com.example.watchme.utils.loadMoviePoster
+import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import android.util.Log
 
 class MovieDetailsFragment : Fragment() {
 
@@ -33,10 +43,16 @@ class MovieDetailsFragment : Fragment() {
     private lateinit var metaTv: TextView
     private lateinit var ratingTv: TextView
     private lateinit var genreTv: TextView
+    private lateinit var watchlistToggleBtn: MaterialButton
     private lateinit var plotTitleTv: TextView
     private lateinit var plotTv: TextView
     private lateinit var detailsTitleTv: TextView
     private lateinit var detailsContainer: LinearLayout
+
+    private lateinit var watchlistRepository: WatchlistRepository
+    private lateinit var catalogRepository: MovieCatalogRepository
+    private var currentMovieInfo: MovieInfo? = null
+    private var isInWatchlist: Boolean = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -47,6 +63,13 @@ class MovieDetailsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        val db = AppDatabase.getDatabase(requireContext())
+        watchlistRepository = WatchlistRepository(db.watchlistDao())
+        catalogRepository = MovieCatalogRepository(
+            movieHistoryRepository = MovieHistoryRepository(db.movieHistoryDao()),
+            aiConfigRepository = AiConfigRepository(requireContext())
+        )
+
         backBtn = view.findViewById(R.id.back_btn)
         contentScroll = view.findViewById(R.id.content_scroll)
         detailsProgress = view.findViewById(R.id.details_progress)
@@ -55,18 +78,22 @@ class MovieDetailsFragment : Fragment() {
         metaTv = view.findViewById(R.id.meta_tv)
         ratingTv = view.findViewById(R.id.rating_tv)
         genreTv = view.findViewById(R.id.genre_tv)
+        watchlistToggleBtn = view.findViewById(R.id.watchlist_toggle_btn)
         plotTitleTv = view.findViewById(R.id.plot_title_tv)
         plotTv = view.findViewById(R.id.plot_tv)
         detailsTitleTv = view.findViewById(R.id.details_title_tv)
         detailsContainer = view.findViewById(R.id.details_container)
 
         backBtn.setOnClickListener { findNavController().popBackStack() }
+        watchlistToggleBtn.setOnClickListener { toggleWatchlist() }
 
-        loadMovie(arguments?.getString("imdbID").orEmpty())
+        val imdbId = arguments?.getString("imdbID").orEmpty()
+        val tmdbId = arguments?.getInt("tmdbID", 0) ?: 0
+        loadMovie(imdbId, tmdbId)
     }
 
-    private fun loadMovie(imdbId: String) {
-        if (imdbId.isBlank()) {
+    private fun loadMovie(imdbId: String, tmdbId: Int) {
+        if (imdbId.isBlank() && tmdbId <= 0) {
             detailsProgress.visibility = View.GONE
             Toast.makeText(requireContext(), "Movie not found", Toast.LENGTH_SHORT).show()
             return
@@ -77,18 +104,52 @@ class MovieDetailsFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val movie = RetrofitClient.omdbApi.getMovieById(imdbId)
+                if (imdbId.isNotBlank()) {
+                    val key = BuildConfig.OMDB_API_KEY.ifBlank { "6eadd55f" }
+                    val movie = RetrofitClient.omdbApi.getMovieById(imdbId, key)
+                    if (movie.Response.equals("True", ignoreCase = true)) {
+                        val info = MovieMappers.fromOmdbDetail(movie).copy(
+                            tmdbId = tmdbId.takeIf { it > 0 }
+                        )
+                        val saved = watchlistRepository.isInWatchlist(info.id, info.imdbId, info.tmdbId)
+                        withContext(Dispatchers.Main) {
+                            detailsProgress.visibility = View.GONE
+                            currentMovieInfo = info
+                            isInWatchlist = saved
+                            showMovie(movie)
+                            updateWatchlistButton()
+                        }
+                        return@launch
+                    }
+                }
+
+                if (tmdbId > 0) {
+                    when (val result = catalogRepository.getMovieDetails("tmdb:$tmdbId")) {
+                        is CatalogResult.Success -> {
+                            val info = result.data
+                            val saved = watchlistRepository.isInWatchlist(info.id, info.imdbId, info.tmdbId)
+                            withContext(Dispatchers.Main) {
+                                detailsProgress.visibility = View.GONE
+                                currentMovieInfo = info
+                                isInWatchlist = saved
+                                showMovieInfo(info)
+                                updateWatchlistButton()
+                            }
+                            return@launch
+                        }
+                        is CatalogResult.Error -> {
+                            withContext(Dispatchers.Main) {
+                                detailsProgress.visibility = View.GONE
+                                Toast.makeText(requireContext(), result.message, Toast.LENGTH_SHORT).show()
+                            }
+                            return@launch
+                        }
+                    }
+                }
+
                 withContext(Dispatchers.Main) {
                     detailsProgress.visibility = View.GONE
-                    if (movie.Response.equals("True", ignoreCase = true)) {
-                        showMovie(movie)
-                    } else {
-                        Toast.makeText(
-                            requireContext(),
-                            movie.Error ?: "Movie not found",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                    Toast.makeText(requireContext(), "Movie not found", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -100,6 +161,38 @@ class MovieDetailsFragment : Fragment() {
                     ).show()
                 }
             }
+        }
+    }
+
+    private fun toggleWatchlist() {
+        val movie = currentMovieInfo ?: return
+        watchlistToggleBtn.isEnabled = false
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            if (isInWatchlist) {
+                watchlistRepository.removeFromWatchlist(movie.id)
+                isInWatchlist = false
+                withContext(Dispatchers.Main) {
+                    watchlistToggleBtn.isEnabled = true
+                    updateWatchlistButton()
+                    Toast.makeText(requireContext(), getString(R.string.details_removed_watchlist), Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                val res = watchlistRepository.addToWatchlist(movie)
+                isInWatchlist = res is AddWatchlistResult.Added || res is AddWatchlistResult.AlreadyExists
+                withContext(Dispatchers.Main) {
+                    watchlistToggleBtn.isEnabled = true
+                    updateWatchlistButton()
+                    Toast.makeText(requireContext(), getString(R.string.details_added_watchlist), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun updateWatchlistButton() {
+        watchlistToggleBtn.text = if (isInWatchlist) {
+            getString(R.string.details_in_watchlist)
+        } else {
+            getString(R.string.details_add_watchlist)
         }
     }
 
@@ -154,6 +247,44 @@ class MovieDetailsFragment : Fragment() {
         addRow(getString(R.string.details_metascore), movie.Metascore)
         movie.Ratings.orEmpty().forEach { addRow(it.Source.orEmpty(), it.Value) }
 
+        detailsTitleTv.visibility =
+            if (detailsContainer.childCount > 0) View.VISIBLE else View.GONE
+    }
+
+    private fun showMovieInfo(info: MovieInfo) {
+        contentScroll.visibility = View.VISIBLE
+
+        posterIv.loadMoviePoster(info.posterUrl)
+        titleTv.text = info.title
+
+        val meta = listOfNotNull(
+            info.releaseYear?.toString(),
+            "Movie",
+            info.runtimeMinutes?.let { "$it min" }
+        ).joinToString("  •  ")
+        metaTv.text = meta
+        metaTv.visibility = if (meta.isEmpty()) View.GONE else View.VISIBLE
+
+        if (info.rating != null) {
+            ratingTv.visibility = View.VISIBLE
+            ratingTv.text = "${info.ratingSource ?: "Rating"} ${info.formattedRating} / 10"
+        } else {
+            ratingTv.visibility = View.GONE
+        }
+
+        val genre = info.genres.joinToString(", ").takeIf { it.isNotBlank() }
+        genreTv.text = genre
+        genreTv.visibility = if (genre == null) View.GONE else View.VISIBLE
+
+        val plot = info.overview.clean()
+        plotTv.text = plot
+        val plotVisibility = if (plot == null) View.GONE else View.VISIBLE
+        plotTitleTv.visibility = plotVisibility
+        plotTv.visibility = plotVisibility
+
+        detailsContainer.removeAllViews()
+        addRow(getString(R.string.details_released), info.releaseDate)
+        addRow(getString(R.string.details_language), info.originalLanguage?.uppercase())
         detailsTitleTv.visibility =
             if (detailsContainer.childCount > 0) View.VISIBLE else View.GONE
     }

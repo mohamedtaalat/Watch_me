@@ -185,7 +185,6 @@ Watchme/
 │       │       └── values/                   # Colors, strings, themes (Day/Night)
 │       └── test/                             # Unit Tests
 │           └── java/com/example/watchme/
-│               ├── ExampleUnitTest.kt        # Basic test verification
 │               └── OmdbMappingTest.kt        # Data mapping & entity sanitization tests
 ├── gradle/
 │   ├── libs.versions.toml                    # Centralized Version Catalog
