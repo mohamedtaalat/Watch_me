@@ -96,6 +96,16 @@
                         android:textColor="?android:attr/textColorSecondary"
                         android:textSize="14sp" />
 
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/watchlist_toggle_btn"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/details_add_watchlist"
+                        app:icon="@drawable/ic_watchlist" />
+
                     <TextView
                         android:id="@+id/plot_title_tv"
                         android:layout_width="wrap_content"

@@ -35,6 +35,18 @@ android {
             "\"${localProps.getProperty("OMDB_API_KEY", "")}\""
         )
 
+        buildConfigField(
+            "String",
+            "TMDB_API_KEY",
+            "\"${localProps.getProperty("TMDB_API_KEY", "")}\""
+        )
+
+        buildConfigField(
+            "String",
+            "AI_PROXY_URL",
+            "\"${localProps.getProperty("AI_PROXY_URL", "")}\""
+        )
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -71,6 +83,7 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-storage")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
@@ -81,4 +94,7 @@ dependencies {
     implementation(libs.coil)
     implementation(libs.retrofit)
     implementation(libs.retrofit.gson)
+    implementation(libs.okhttp)
+    implementation(libs.gson)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
