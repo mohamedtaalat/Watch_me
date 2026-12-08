@@ -27,7 +27,12 @@ data class WatchlistEntity(
     val releaseYear: Int? = null,
     val genres: String? = null,
     val originalLanguage: String? = null,
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = System.currentTimeMillis(),
+    val isWatched: Boolean = false,
+    val watchedAt: Long? = null,
+    val userRating: Float? = null,
+    val userNotes: String? = null,
+    val collectionName: String = "Watchlist"
 ) {
     fun toMovieInfo(): MovieInfo = MovieInfo(
         id = movieId,

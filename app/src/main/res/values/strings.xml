@@ -63,6 +63,13 @@
     <string name="watchlist_empty">Your watchlist is empty.\nSave movies from Movie Details or ask the AI Movie Assistant to save recommendations for you.</string>
     <string name="watchlist_remove">Remove</string>
     <string name="watchlist_count">%1$d saved</string>
+    <string name="watchlist_filter_all">All</string>
+    <string name="watchlist_filter_to_watch">To Watch</string>
+    <string name="watchlist_filter_watched">Watched</string>
+    <string name="watchlist_collection_all">Collection: All</string>
+    <string name="watchlist_sort_label">Sort</string>
+    <string name="watchlist_toggle_watched">Toggle Watched</string>
+    <string name="watchlist_edit_item">Edit rating, notes &amp; list</string>
 
     <string name="signup_add_photo">Add photo (optional)</string>
     <string name="profile_title">Profile</string>

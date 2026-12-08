@@ -34,6 +34,9 @@ class WatchlistRepository(
     fun observeWatchlist(): Flow<List<MovieInfo>> =
         watchlistDao.observeAll().map { entities -> entities.map { it.toMovieInfo() } }
 
+    fun observeWatchlistEntries(): Flow<List<WatchlistEntity>> =
+        watchlistDao.observeAll()
+
     suspend fun getWatchlist(): List<MovieInfo> =
         watchlistDao.getAll().map { it.toMovieInfo() }
 
@@ -77,6 +80,24 @@ class WatchlistRepository(
         return deleted
     }
 
+    suspend fun toggleWatched(movieId: String, watched: Boolean) {
+        val watchedAt = if (watched) System.currentTimeMillis() else null
+        watchlistDao.updateWatched(movieId, watched, watchedAt)
+        watchlistDao.findMatching(movieId, null, null)?.let { syncToFirestore(it) }
+    }
+
+    suspend fun updateUserRatingAndNotes(movieId: String, rating: Float?, notes: String?) {
+        val cleanedNotes = notes?.trim()?.takeIf { it.isNotEmpty() }
+        watchlistDao.updateRatingAndNotes(movieId, rating, cleanedNotes)
+        watchlistDao.findMatching(movieId, null, null)?.let { syncToFirestore(it) }
+    }
+
+    suspend fun updateCollection(movieId: String, collectionName: String) {
+        val cleaned = collectionName.trim().ifEmpty { "Watchlist" }
+        watchlistDao.updateCollection(movieId, cleaned)
+        watchlistDao.findMatching(movieId, null, null)?.let { syncToFirestore(it) }
+    }
+
     suspend fun syncFromCloudIfAuthenticated() {
         val collection = watchlistCollection() ?: return
         runCatching {
@@ -97,7 +118,12 @@ class WatchlistRepository(
                     releaseYear = doc.getLong("releaseYear")?.toInt(),
                     genres = doc.getString("genres"),
                     originalLanguage = doc.getString("originalLanguage"),
-                    addedAt = doc.getLong("addedAt") ?: System.currentTimeMillis()
+                    addedAt = doc.getLong("addedAt") ?: System.currentTimeMillis(),
+                    isWatched = doc.getBoolean("isWatched") ?: false,
+                    watchedAt = doc.getLong("watchedAt"),
+                    userRating = doc.getDouble("userRating")?.toFloat(),
+                    userNotes = doc.getString("userNotes"),
+                    collectionName = doc.getString("collectionName") ?: "Watchlist"
                 )
                 watchlistDao.upsert(entity)
             }
@@ -122,7 +148,12 @@ class WatchlistRepository(
                 "releaseYear" to entity.releaseYear,
                 "genres" to entity.genres,
                 "originalLanguage" to entity.originalLanguage,
-                "addedAt" to entity.addedAt
+                "addedAt" to entity.addedAt,
+                "isWatched" to entity.isWatched,
+                "watchedAt" to entity.watchedAt,
+                "userRating" to entity.userRating,
+                "userNotes" to entity.userNotes,
+                "collectionName" to entity.collectionName
             )
             collection.document(sanitizeDocId(entity.movieId)).set(payload).await()
         }.onFailure {
