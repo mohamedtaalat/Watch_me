@@ -33,6 +33,15 @@ interface WatchlistDao {
     @Query("DELETE FROM watchlist WHERE movieId = :movieId")
     suspend fun deleteById(movieId: String): Int
 
+    @Query("UPDATE watchlist SET isWatched = :isWatched, watchedAt = :watchedAt WHERE movieId = :movieId")
+    suspend fun updateWatched(movieId: String, isWatched: Boolean, watchedAt: Long?)
+
+    @Query("UPDATE watchlist SET userRating = :userRating, userNotes = :userNotes WHERE movieId = :movieId")
+    suspend fun updateRatingAndNotes(movieId: String, userRating: Float?, userNotes: String?)
+
+    @Query("UPDATE watchlist SET collectionName = :collectionName WHERE movieId = :movieId")
+    suspend fun updateCollection(movieId: String, collectionName: String)
+
     @Query("DELETE FROM watchlist")
     suspend fun clearAll()
 }

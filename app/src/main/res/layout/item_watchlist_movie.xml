@@ -70,14 +70,50 @@
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="12sp"
                 tools:text="Adventure, Drama, Sci-Fi" />
+
+            <TextView
+                android:id="@+id/user_meta_tv"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="?attr/colorSecondary"
+                android:textSize="12sp"
+                android:visibility="gone"
+                tools:text="Watched • ★ 4.5/5 • Great visuals"
+                tools:visibility="visible" />
         </LinearLayout>
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/remove_btn"
-            style="@style/Widget.Material3.Button.IconButton"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:contentDescription="@string/watchlist_remove"
-            app:icon="@drawable/ic_delete" />
+            android:gravity="center_vertical"
+            android:orientation="vertical">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/watched_btn"
+                style="@style/Widget.Material3.Button.IconButton"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:contentDescription="@string/watchlist_toggle_watched"
+                app:icon="@android:drawable/checkbox_off_background" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/edit_btn"
+                style="@style/Widget.Material3.Button.IconButton"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:contentDescription="@string/watchlist_edit_item"
+                app:icon="@android:drawable/ic_menu_edit" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/remove_btn"
+                style="@style/Widget.Material3.Button.IconButton"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:contentDescription="@string/watchlist_remove"
+                app:icon="@drawable/ic_delete" />
+        </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

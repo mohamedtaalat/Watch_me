@@ -76,6 +76,27 @@ class MovieAssistantAgentTest {
             return if (removed) 1 else 0
         }
 
+        override suspend fun updateWatched(movieId: String, isWatched: Boolean, watchedAt: Long?) {
+            items[movieId]?.let {
+                items[movieId] = it.copy(isWatched = isWatched, watchedAt = watchedAt)
+                flow.value = items.values.sortedByDescending { e -> e.addedAt }
+            }
+        }
+
+        override suspend fun updateRatingAndNotes(movieId: String, userRating: Float?, userNotes: String?) {
+            items[movieId]?.let {
+                items[movieId] = it.copy(userRating = userRating, userNotes = userNotes)
+                flow.value = items.values.sortedByDescending { e -> e.addedAt }
+            }
+        }
+
+        override suspend fun updateCollection(movieId: String, collectionName: String) {
+            items[movieId]?.let {
+                items[movieId] = it.copy(collectionName = collectionName)
+                flow.value = items.values.sortedByDescending { e -> e.addedAt }
+            }
+        }
+
         override suspend fun clearAll() {
             items.clear()
             flow.value = emptyList()
