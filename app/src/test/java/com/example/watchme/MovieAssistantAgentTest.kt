@@ -280,6 +280,31 @@ class MovieAssistantAgentTest {
         override suspend fun getRecommendedMovies(movieId: Int, apiKey: String, page: Int): TmdbSearchResponse =
             getSimilarMovies(movieId, apiKey, page)
 
+        override suspend fun getTrendingMovies(
+            timeWindow: String,
+            apiKey: String,
+            page: Int
+        ): TmdbSearchResponse {
+            if (failNetwork) throw IOException("Simulated TMDB network outage")
+            val results = details.values.map { summaryOf(it.id) }
+            return TmdbSearchResponse(results = results, totalResults = results.size)
+        }
+
+        override suspend fun getPopularMovies(
+            apiKey: String,
+            page: Int
+        ): TmdbSearchResponse = getTrendingMovies("day", apiKey, page)
+
+        override suspend fun getTopRatedMovies(
+            apiKey: String,
+            page: Int
+        ): TmdbSearchResponse = getTrendingMovies("day", apiKey, page)
+
+        override suspend fun getUpcomingMovies(
+            apiKey: String,
+            page: Int
+        ): TmdbSearchResponse = getTrendingMovies("day", apiKey, page)
+
         override suspend fun discoverMovies(
             apiKey: String,
             withGenres: String?,
