@@ -122,6 +122,11 @@ class MovieAssistantAgentTest {
     }
 
     private class FakeTmdbApi : TmdbApi {
+        override suspend fun getMovieVideos(movieId: Int, apiKey: String) =
+            com.example.watchme.model.TmdbVideosResponse()
+
+        override suspend fun getMovieCredits(movieId: Int, apiKey: String) =
+            com.example.watchme.model.TmdbCreditsResponse()
         var failNetwork: Boolean = false
 
         private val genres = listOf(
