@@ -1,9 +1,13 @@
 package com.example.watchme.home
 
+import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -14,6 +18,8 @@ import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.example.watchme.BuildConfig
 import com.example.watchme.R
 import com.example.watchme.api.RetrofitClient
@@ -27,9 +33,13 @@ import com.example.watchme.data.local.AppDatabase
 import com.example.watchme.model.MovieInfo
 import com.example.watchme.model.MovieMappers
 import com.example.watchme.model.OmdbMovieResponse
+import com.example.watchme.model.TmdbMovieSummary
 import com.example.watchme.utils.loadMoviePoster
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -48,6 +58,15 @@ class MovieDetailsFragment : Fragment() {
     private lateinit var plotTv: TextView
     private lateinit var detailsTitleTv: TextView
     private lateinit var detailsContainer: LinearLayout
+    private lateinit var trailerTitleTv: TextView
+    private lateinit var trailerCard: MaterialCardView
+    private lateinit var trailerWebView: WebView
+    private lateinit var castTitleTv: TextView
+    private lateinit var castTv: TextView
+    private lateinit var providersTitleTv: TextView
+    private lateinit var providersTv: TextView
+    private lateinit var similarTitleTv: TextView
+    private lateinit var similarRv: RecyclerView
 
     private lateinit var watchlistRepository: WatchlistRepository
     private lateinit var catalogRepository: MovieCatalogRepository
@@ -83,6 +102,16 @@ class MovieDetailsFragment : Fragment() {
         plotTv = view.findViewById(R.id.plot_tv)
         detailsTitleTv = view.findViewById(R.id.details_title_tv)
         detailsContainer = view.findViewById(R.id.details_container)
+        trailerTitleTv = view.findViewById(R.id.trailer_title_tv)
+        trailerCard = view.findViewById(R.id.trailer_card)
+        trailerWebView = view.findViewById(R.id.trailer_webview)
+        castTitleTv = view.findViewById(R.id.cast_title_tv)
+        castTv = view.findViewById(R.id.cast_tv)
+        providersTitleTv = view.findViewById(R.id.providers_title_tv)
+        providersTv = view.findViewById(R.id.providers_tv)
+        similarTitleTv = view.findViewById(R.id.similar_title_tv)
+        similarRv = view.findViewById(R.id.similar_rv)
+        similarRv.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
 
         backBtn.setOnClickListener { findNavController().popBackStack() }
         watchlistToggleBtn.setOnClickListener { toggleWatchlist() }
@@ -119,6 +148,7 @@ class MovieDetailsFragment : Fragment() {
                             showMovie(movie)
                             updateWatchlistButton()
                         }
+                        loadExtras(info.tmdbId, info.imdbId)
                         return@launch
                     }
                 }
@@ -135,6 +165,7 @@ class MovieDetailsFragment : Fragment() {
                                 showMovieInfo(info)
                                 updateWatchlistButton()
                             }
+                            loadExtras(info.tmdbId, info.imdbId)
                             return@launch
                         }
                         is CatalogResult.Error -> {
@@ -300,4 +331,161 @@ class MovieDetailsFragment : Fragment() {
 
     private fun String?.clean(): String? =
         this?.trim()?.takeIf { it.isNotEmpty() && !it.equals("N/A", ignoreCase = true) }
+
+    private suspend fun loadExtras(tmdbId: Int?, imdbId: String?) {
+        val tmdbKey = BuildConfig.TMDB_API_KEY
+        if (tmdbKey.isBlank()) return
+
+        val resolvedTmdbId = tmdbId?.takeIf { it > 0 } ?: imdbId?.takeIf { it.isNotBlank() }?.let { id ->
+            runCatching {
+                RetrofitClient.tmdbApi.findByExternalId(id, tmdbKey).movieResults.firstOrNull()?.id
+            }.getOrNull()
+        } ?: return
+
+        coroutineScope {
+            val videosDeferred = async { runCatching { RetrofitClient.tmdbApi.getMovieVideos(resolvedTmdbId, tmdbKey) }.getOrNull() }
+            val creditsDeferred = async { runCatching { RetrofitClient.tmdbApi.getMovieCredits(resolvedTmdbId, tmdbKey) }.getOrNull() }
+            val providersDeferred = async { runCatching { RetrofitClient.tmdbApi.getWatchProviders(resolvedTmdbId, tmdbKey) }.getOrNull() }
+            val similarDeferred = async { runCatching { RetrofitClient.tmdbApi.getSimilarMovies(resolvedTmdbId, tmdbKey) }.getOrNull() }
+
+            val videos = videosDeferred.await()
+            val credits = creditsDeferred.await()
+            val providers = providersDeferred.await()
+            val similar = similarDeferred.await()
+
+            val trailerKey = videos?.results
+                ?.filter { it.site.equals("YouTube", ignoreCase = true) && it.key.isNotBlank() }
+                ?.sortedByDescending { it.type.equals("Trailer", ignoreCase = true) && it.official }
+                ?.firstOrNull()
+                ?.key
+
+            val directors = credits?.crew
+                ?.filter { it.job.equals("Director", ignoreCase = true) }
+                ?.map { it.name }
+                ?.distinct()
+                ?.take(3)
+                .orEmpty()
+            val castList = credits?.cast
+                ?.take(8)
+                ?.map { member ->
+                    if (!member.character.isNullOrBlank()) "${member.name} (${member.character})" else member.name
+                }
+                .orEmpty()
+            val castText = buildString {
+                if (directors.isNotEmpty()) append("Director: ${directors.joinToString(", ")}\n")
+                if (castList.isNotEmpty()) append("Cast: ${castList.joinToString(", ")}")
+            }.trim()
+
+            val region = providers?.results?.get("US") ?: providers?.results?.values?.firstOrNull()
+            val providersText = buildList {
+                region?.flatrate?.takeIf { it.isNotEmpty() }?.let { list ->
+                    add("Stream: ${list.joinToString(", ") { it.providerName }}")
+                }
+                region?.rent?.takeIf { it.isNotEmpty() }?.let { list ->
+                    add("Rent: ${list.take(4).joinToString(", ") { it.providerName }}")
+                }
+                region?.buy?.takeIf { it.isNotEmpty() }?.let { list ->
+                    add("Buy: ${list.take(4).joinToString(", ") { it.providerName }}")
+                }
+            }.joinToString("\n")
+
+            val similarList = similar?.results?.take(10).orEmpty()
+
+            withContext(Dispatchers.Main) {
+                if (!isAdded) return@withContext
+
+                if (!trailerKey.isNullOrBlank()) {
+                    setupTrailerWebView(trailerKey)
+                    trailerTitleTv.visibility = View.VISIBLE
+                    trailerCard.visibility = View.VISIBLE
+                }
+
+                if (castText.isNotBlank()) {
+                    castTv.text = castText
+                    castTitleTv.visibility = View.VISIBLE
+                    castTv.visibility = View.VISIBLE
+                }
+
+                if (providersText.isNotBlank()) {
+                    providersTv.text = providersText
+                    providersTitleTv.visibility = View.VISIBLE
+                    providersTv.visibility = View.VISIBLE
+                }
+
+                if (similarList.isNotEmpty()) {
+                    similarRv.adapter = SimilarMovieAdapter(similarList) { item ->
+                        val args = Bundle().apply {
+                            putInt("tmdbID", item.id)
+                            putString("title", item.title)
+                        }
+                        findNavController().navigate(R.id.movieDetailsFragment, args)
+                    }
+                    similarTitleTv.visibility = View.VISIBLE
+                    similarRv.visibility = View.VISIBLE
+                }
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupTrailerWebView(youtubeKey: String) {
+        trailerWebView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        }
+        trailerWebView.webChromeClient = WebChromeClient()
+        trailerWebView.webViewClient = WebViewClient()
+        val html = """
+            <!DOCTYPE html>
+            <html>
+            <body style="margin:0;padding:0;background:#000;">
+            <iframe width="100%" height="100%"
+                src="https://www.youtube-nocookie.com/embed/$youtubeKey?rel=0&playsinline=1&enablejsapi=1"
+                frameborder="0"
+                allow="autoplay; encrypted-media; picture-in-picture"
+                allowfullscreen>
+            </iframe>
+            </body>
+            </html>
+        """.trimIndent()
+        trailerWebView.loadDataWithBaseURL("https://com.example.watchme", html, "text/html", "utf-8", null)
+    }
+
+    override fun onDestroyView() {
+        if (::trailerWebView.isInitialized) {
+            trailerWebView.stopLoading()
+            trailerWebView.loadUrl("about:blank")
+            trailerWebView.destroy()
+        }
+        super.onDestroyView()
+    }
+
+    private class SimilarMovieAdapter(
+        private val items: List<TmdbMovieSummary>,
+        private val onClick: (TmdbMovieSummary) -> Unit
+    ) : RecyclerView.Adapter<SimilarMovieAdapter.VH>() {
+
+        class VH(view: View) : RecyclerView.ViewHolder(view) {
+            val posterIv: ImageView = view.findViewById(R.id.similar_poster_iv)
+            val titleTv: TextView = view.findViewById(R.id.similar_title_tv)
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_similar_movie, parent, false)
+            return VH(view)
+        }
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val item = items[position]
+            holder.titleTv.text = item.title
+            val posterUrl = item.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" }
+            holder.posterIv.loadMoviePoster(posterUrl)
+            holder.itemView.setOnClickListener { onClick(item) }
+        }
+
+        override fun getItemCount(): Int = items.size
+    }
 }

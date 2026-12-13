@@ -4,6 +4,8 @@ import com.example.watchme.model.TmdbFindResponse
 import com.example.watchme.model.TmdbGenreListResponse
 import com.example.watchme.model.TmdbMovieDetailResponse
 import com.example.watchme.model.TmdbSearchResponse
+import com.example.watchme.model.TmdbCreditsResponse
+import com.example.watchme.model.TmdbVideosResponse
 import com.example.watchme.model.TmdbWatchProvidersResponse
 import retrofit2.http.GET
 import retrofit2.http.Path
@@ -62,6 +64,18 @@ interface TmdbApi {
         @Path("movie_id") movieId: Int,
         @Query("api_key") apiKey: String
     ): TmdbWatchProvidersResponse
+
+    @GET("movie/{movie_id}/videos")
+    suspend fun getMovieVideos(
+        @Path("movie_id") movieId: Int,
+        @Query("api_key") apiKey: String
+    ): TmdbVideosResponse
+
+    @GET("movie/{movie_id}/credits")
+    suspend fun getMovieCredits(
+        @Path("movie_id") movieId: Int,
+        @Query("api_key") apiKey: String
+    ): TmdbCreditsResponse
 
     @GET("find/{external_id}")
     suspend fun findByExternalId(
