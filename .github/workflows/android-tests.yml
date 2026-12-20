@@ -36,7 +36,7 @@ jobs:
 
   espresso-tests:
     name: Espresso Instrumented Tests
-    runs-on: macos-14
+    runs-on: macos-latest
     defaults:
       run:
         working-directory: android_app
